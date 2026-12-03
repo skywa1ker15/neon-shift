@@ -143,6 +143,8 @@ export class World {
   finish: FinishEnt | null = null;
   /** Solid the player currently stands on, used to trigger collapses. */
   standing: SolidState | null = null;
+  /** One-shot sound cues produced by the simulation (drained by the game). */
+  sounds: { name: string; x: number; y: number; z: number }[] = [];
 
   constructor(public def: LevelDef) {
     for (const e of def.ents) {
@@ -177,6 +179,7 @@ export class World {
   }
 
   reset() {
+    this.sounds.length = 0;
     for (const s of this.solids) {
       s.collapse = 'idle';
       s.collapseT = 0;
@@ -227,6 +230,7 @@ export class World {
         if (s.collapse === 'idle' && this.standing === s) {
           s.collapse = 'shake';
           s.collapseT = 0;
+          this.sounds.push({ name: 'crack', x: s.cx, y: s.maxY, z: s.cz });
           s.touched = true;
         }
         if (s.collapse !== 'idle') s.collapseT += dt;
@@ -237,6 +241,7 @@ export class World {
           if (s.collapseT > 0.55) {
             s.collapse = 'fall';
             s.collapseT = 0;
+            this.sounds.push({ name: 'crumble', x: s.cx, y: s.maxY, z: s.cz });
           }
         } else if (s.collapse === 'fall') {
           s.fallOffset = 0.5 * 26 * s.collapseT * s.collapseT;

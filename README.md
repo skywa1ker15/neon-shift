@@ -12,8 +12,8 @@ A first-person neon parkour game that runs in the browser. It is built with Thre
   - level unlocks and 18 achievements
   - unlockable trails and colours
   - stats: deaths, playtime, completion %
-- **Visuals:** neon shader surfaces, bloom, fog, particles, dynamic lights, synthwave sky and city
-- **Audio:** a procedural synthwave soundtrack themed per level, plus synthesized SFX and volume controls
+- **Visuals:** neon shader surfaces, bloom, fog, particles, dynamic lights, synthwave sky and city, sweeping searchlights, giant holo rings, and a post grade (vignette, speed-driven chromatic aberration and streaks, scanlines, grain, death flash)
+- **Audio:** a procedural synthwave soundtrack themed per level, plus synthesized SFX: footsteps, speed wind, laser hum near hazards, collapse cracks, blink-platform warnings, shard shimmer and a respawn cue. Volume controls included
 - **Quality presets** (Low / Medium / High / Ultra), FOV, sensitivity and invert-Y settings
 
 ## Controls
@@ -35,7 +35,7 @@ npm install
 npm run dev        # dev server
 npm run build      # typecheck + production build to dist/
 npm run preview    # serve dist/
-npm run validate   # checks every level jump against the real player physics
+npm run validate   # checks every level jump and jump-pad launch against the real player physics
 ```
 
 The end-to-end test needs a running preview server on port 4173:

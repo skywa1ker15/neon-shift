@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "validate": "tsx scripts/validate-levels.ts"
+    "validate": "tsx scripts/validate-levels.ts && tsx scripts/pad-check.ts"
   },
   "dependencies": {
     "three": "0.187.0"

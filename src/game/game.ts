@@ -3,6 +3,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import type { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { createGradePass } from '../render/grade';
 import { COLORS, PHYS, TRAILS } from '../config';
 import { audio, MENU_THEME } from '../core/audio';
 import { checkAchievements, type AchievementDef } from '../core/achievements';
@@ -57,6 +59,8 @@ export class Game {
   scene = new THREE.Scene();
   camera: THREE.PerspectiveCamera;
   composer: EffectComposer | null = null;
+  private grade: ShaderPass | null = null;
+  private flash = 0;
   input: Input;
   ui!: UIHooks;
   state: GameState = 'boot';
@@ -156,6 +160,7 @@ export class Game {
     if (this.composer) {
       this.composer.dispose();
       this.composer = null;
+      this.grade = null;
     }
     if (q.bloom) {
       const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -165,6 +170,8 @@ export class Game {
       const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.95, 0.55, 0.62);
       composer.addPass(bloom);
       composer.addPass(new OutputPass());
+      this.grade = createGradePass();
+      composer.addPass(this.grade);
       this.composer = composer;
     }
     this.resize();
@@ -189,6 +196,7 @@ export class Game {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.composer?.setSize(w, h);
+    if (this.grade) this.grade.uniforms.uRes.value.set(w, h);
   }
 
   // ------------------------------------------------------------ level management
@@ -349,6 +357,7 @@ export class Game {
 
   private setState(s: GameState) {
     this.state = s;
+    if (s !== 'playing') audio.setAmbience(0, 0, false);
     this.ui?.onState(s);
   }
 
@@ -388,6 +397,18 @@ export class Game {
     if (this.state !== 'paused') this.particles.update(dt * this.run.timeScale);
     if (this.view && this.world) this.view.sync(dt, this.run.checkpoint?.id ?? -1);
     if (this.env) this.env.update(dt, this.camera.position);
+    this.flash = Math.max(0, this.flash - dt * 2.2);
+    if (this.grade) {
+      const u = this.grade.uniforms;
+      u.uTime.value += dt;
+      const sp = this.state === 'playing' ? Math.max(0, Math.min(1, (this.player.speed - 10) / 12)) : 0;
+      u.uSpeed.value += (sp - u.uSpeed.value) * (1 - Math.exp(-dt * 6));
+      u.uFlash.value = this.flash;
+      if (this.def) {
+        u.uTint.value.setHex(this.def.theme.primary);
+        u.uFlashCol.value.setHex(this.def.theme.hazard);
+      }
+    }
     if (this.view) {
       const lp = shared.uLightPos.value;
       const n = this.view.nearestLights(this.camera.position, lp);
@@ -503,11 +524,64 @@ export class Game {
 
     this.handleEvents();
     this.checkTriggers();
+    this.updateSoundscape(dt);
     this.updateCamera(dt, inp);
     const cos = COLORS.find((x) => x.id === save.data.cosmetics.color);
     const sp = p.speed;
     this.trail.update(dt, save.data.cosmetics.trail, cos?.id === 'spectrum' ? 'spectrum' : this.playerColor, p.x, p.y + p.gDir * 0.35, p.z, sp, sp > 0.1 ? p.vx / sp : 0, sp > 0.1 ? p.vz / sp : 0);
     this.ui.onHud({ time: this.run.time, speed: sp, shards: [0, 1, 2].map((k) => this.run.shards.has(k)), collectedNow: this.run.shards.size, airJumps: p.airJumps, grounded: p.grounded, fps: this.fps });
+  }
+
+  private stepAcc = 0;
+  private warnedSolid: unknown = null;
+  private shardPing = 0;
+
+  /** Footsteps, world cues (collapses), blink warnings, laser hum, speed wind, shard shimmer. */
+  private updateSoundscape(dt: number) {
+    const p = this.player;
+    const w = this.world!;
+    if (p.grounded && !p.sliding && p.speed > 1.5) {
+      this.stepAcc += p.speed * dt;
+      if (this.stepAcc > (p.speed > 9 ? 2.6 : 2.1)) {
+        this.stepAcc = 0;
+        audio.play('step', Math.min(1, p.speed / 11));
+      }
+    } else this.stepAcc = 1.6;
+    for (const s of w.sounds) {
+      const d = Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z);
+      if (d < 30) audio.play(s.name, Math.max(0.25, 1 - d / 30));
+    }
+    w.sounds.length = 0;
+    const g = p.ground;
+    if (g && g.ent.blink && g.warn > 0.05) {
+      if (this.warnedSolid !== g) {
+        this.warnedSolid = g;
+        audio.play('blinkwarn');
+      }
+    } else if (!g || g.warn === 0) this.warnedSolid = null;
+    let hz = 0;
+    const cy = p.y + p.gDir * 0.9;
+    for (const l of w.lasers) {
+      if (!l.active) continue;
+      const dx = Math.max(l.minX - p.x, 0, p.x - l.maxX);
+      const dy = Math.max(l.minY - cy, 0, cy - l.maxY);
+      const dz = Math.max(l.minZ - p.z, 0, p.z - l.maxZ);
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 6) hz = Math.max(hz, 1 - d / 6);
+    }
+    audio.setAmbience(p.speed, hz, !p.grounded);
+    this.shardPing -= dt;
+    if (this.shardPing <= 0) {
+      this.shardPing = 0.3;
+      for (const sh of w.shards) {
+        if (this.run.shards.has(sh.index)) continue;
+        if (Math.hypot(p.x - sh.pos[0], cy - sh.pos[1], p.z - sh.pos[2]) < 9) {
+          audio.play('shardnear');
+          this.shardPing = 1.1;
+          break;
+        }
+      }
+    }
   }
 
   private checkHazards(): boolean {
@@ -660,6 +734,7 @@ export class Game {
     save.data.levels[this.levelIndex].deaths++;
     save.markDirty();
     audio.play('death');
+    this.flash = 0.9;
     this.particles.burst(p.x, p.y + p.gDir, p.z, new THREE.Color(this.def!.theme.hazard), 60, 9, 0.25, 1.1, 0);
     this.particles.burst(p.x, p.y + p.gDir, p.z, this.playerColor, 40, 6, 0.2, 1.2, 0);
     if (save.data.settings.screenShake) this.shake = 0.6;
@@ -681,6 +756,7 @@ export class Game {
       this.acc = 0;
       this.input.clear();
       this.setState('playing');
+      audio.play('respawn');
       this.updateCamera(0.016, emptyInput());
     }
   }

@@ -136,7 +136,7 @@ export class Builder {
   }
 
   jumpPad(x: number, top: number, z: number, power = 17, size: [number, number] = [2.2, 2.2]) {
-    this.ents.push({ kind: 'pad', id: this.id(), center: [x, top, z], size, type: 'jump', power });
+    this.ents.push({ kind: 'pad', id: this.id(), center: [x, top, z], size, type: 'jump', power: power * 1.1 });
   }
 
   boostPad(x: number, top: number, z: number, power = 19, yaw = 0, size: [number, number] = [2.6, 2.6]) {

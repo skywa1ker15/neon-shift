@@ -41,6 +41,8 @@ export class Player {
   z = 0;
   vx = 0;
   vy = 0;
+  /** true while rising from a jump pad: ignores the variable-jump cut */
+  padLaunch = false;
   vz = 0;
   yaw = 0;
   gDir: 1 | -1 = 1;
@@ -67,6 +69,7 @@ export class Player {
     this.z = z;
     this.yaw = yaw;
     this.vx = this.vy = this.vz = 0;
+    this.padLaunch = false;
     this.gDir = gDir;
     this.gScale = 1;
     this.height = PHYS.HEIGHT;
@@ -274,7 +277,8 @@ export class Player {
 
     // gravity
     let grav = P.GRAVITY * this.gScale;
-    if (this.vy * g > 0 && !inp.jumpHeld) grav *= 1.9; // variable jump height
+    if (this.vy * g <= 0) this.padLaunch = false;
+    if (this.vy * g > 0 && !inp.jumpHeld && !this.padLaunch) grav *= 1.9; // variable jump height
     this.vy -= g * grav * dt;
     if (this.vy * g < -P.TERMINAL) this.vy = -g * P.TERMINAL;
 
@@ -312,6 +316,7 @@ export class Player {
         if (Math.abs(this.y - p.center[1]) > 0.3 || !this.grounded) continue;
         if (p.type === 'jump') {
           this.vy = g * p.power;
+          this.padLaunch = true;
           this.grounded = false;
           this.ground = null;
           this.airJumps = 1;

@@ -28,6 +28,11 @@ export class AudioEngine {
   private vol = { master: 0.8, music: 0.6, sfx: 0.8 };
   private intensity = 1;
   private lastSlide = 0;
+  private lastStep = 0;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private humGain: GainNode | null = null;
+  private humFilter: BiquadFilterNode | null = null;
 
   /** Must be called from a user gesture (autoplay policy). */
   unlock() {
@@ -73,6 +78,7 @@ export class AudioEngine {
     this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const nd = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    this.buildAmbience();
     this.applyVolumes();
     this.startScheduler();
   }
@@ -364,6 +370,51 @@ export class AudioEngine {
     this.noise(t, 0.05, 'highpass', 7500, vol, this.music);
   }
 
+  // ---------------------------------------------------------------- ambience
+  /** Continuous layers: speed wind and a hazard hum driven every frame. */
+  private buildAmbience() {
+    const ctx = this.ctx!;
+    const wind = ctx.createBufferSource();
+    wind.buffer = this.noiseBuf;
+    wind.loop = true;
+    this.windFilter = ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 500;
+    this.windFilter.Q.value = 0.7;
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = 0;
+    wind.connect(this.windFilter).connect(this.windGain).connect(this.sfx);
+    wind.start();
+    this.humFilter = ctx.createBiquadFilter();
+    this.humFilter.type = 'lowpass';
+    this.humFilter.frequency.value = 400;
+    this.humGain = ctx.createGain();
+    this.humGain.gain.value = 0;
+    for (const [f, type] of [[55, 'sawtooth'], [110.6, 'square'], [220, 'sine']] as const) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.value = type === 'sine' ? 0.5 : 0.25;
+      o.connect(g).connect(this.humFilter);
+      o.start();
+    }
+    this.humFilter.connect(this.humGain).connect(this.sfx);
+  }
+
+  /** speed: m/s of the player (0 when not playing); hazard: 0..1 proximity to the nearest laser. */
+  setAmbience(speed: number, hazard: number, airborne: boolean) {
+    if (!this.ctx || !this.windGain || !this.humGain) return;
+    const t = this.ctx.currentTime;
+    const s = Math.max(0, Math.min(1, (speed - 4) / 18));
+    const w = s * s * (airborne ? 0.22 : 0.13);
+    this.windGain.gain.setTargetAtTime(w, t, 0.12);
+    this.windFilter!.frequency.setTargetAtTime(350 + s * 1600, t, 0.15);
+    const h = Math.max(0, Math.min(1, hazard));
+    this.humGain.gain.setTargetAtTime(h * h * 0.09, t, 0.08);
+    this.humFilter!.frequency.setTargetAtTime(250 + h * 1400, t, 0.1);
+  }
+
   // ---------------------------------------------------------------- sfx
   private tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0, rev = 0.2) {
     const ctx = this.ctx;
@@ -463,6 +514,36 @@ export class AudioEngine {
         break;
       case 'unlock':
         [0, 7, 12, 19].forEach((n, i) => this.tone('square', mtof(76 + n), mtof(76 + n), 0.2, 0.05, i * 0.08, 0.6));
+        break;
+      case 'step': {
+        const now = this.ctx.currentTime;
+        if (now - this.lastStep < 0.12) return;
+        this.lastStep = now;
+        const v = 0.5 + Math.random() * 0.5;
+        this.nz(0.05, 'bandpass', 1400 + Math.random() * 900, 0.05 * p * v);
+        this.tone('sine', 140 + Math.random() * 30, 60, 0.06, 0.07 * p * v, 0, 0);
+        break;
+      }
+      case 'crack':
+        this.nz(0.12, 'highpass', 2500, 0.12);
+        this.nz(0.35, 'bandpass', 500, 0.1, 150, 0.05);
+        this.tone('square', 90, 45, 0.25, 0.05, 0.03, 0.2);
+        break;
+      case 'crumble':
+        this.nz(0.8, 'lowpass', 1200, 0.16 * p, 120);
+        this.tone('sine', 70, 28, 0.7, 0.14 * p, 0, 0.3);
+        break;
+      case 'blinkwarn':
+        this.tone('square', 1500, 1500, 0.05, 0.03, 0, 0);
+        this.tone('square', 1500, 1500, 0.05, 0.03, 0.12, 0);
+        this.tone('square', 1500, 1500, 0.05, 0.03, 0.24, 0);
+        break;
+      case 'respawn':
+        this.tone('sine', 300, 1100, 0.35, 0.09, 0, 0.5);
+        this.nz(0.4, 'bandpass', 3000, 0.05, 800);
+        break;
+      case 'shardnear':
+        this.tone('sine', mtof(93), mtof(93), 0.3, 0.025, 0, 0.8);
         break;
       case 'countdown':
         this.tone('sine', p > 0 ? 880 : 1320, p > 0 ? 880 : 1320, p > 0 ? 0.12 : 0.35, 0.1, 0, 0.3);

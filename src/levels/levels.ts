@@ -89,6 +89,21 @@ function trainingGrounds(): LevelDef {
   b.plat({ gap: 3, len: 8, w: 5 });
   b.shard(b.x, b.y + 3.4, b.z + 4);
   b.sign([-4.4, b.y + 2.8, b.z + 2], 'DATA SHARDS', 'COLLECT ALL 3 IN EACH LEVEL', 0.3);
+  // graduation course
+  b.plat({ gap: 3, len: 8, w: 5 });
+  b.checkpointHere(4);
+  b.sign([4.4, b.y + 2.6, b.z + 1], 'JUMP PAD', 'STEP ON IT TO LAUNCH', -0.3);
+  b.jumpPad(b.x, b.y, b.z + 2.5, 17);
+  b.plat({ gap: 2.5, dy: 4, len: 8, w: 5 });
+  b.plat({ gap: 3.5, dx: 3, len: 4, w: 4 });
+  b.plat({ gap: 3.5, dx: -6, len: 4, w: 4 });
+  b.plat({ gap: 3.5, dx: 3, len: 4, w: 4 });
+  b.plat({ gap: 2, dy: -1, len: 10, w: 6 });
+  b.checkpointHere(5);
+  b.plat({ gap: 6, len: 6, w: 5 });
+  b.plat({ gap: 2, dy: 1, len: 4, w: 4 });
+  b.plat({ gap: 2, dy: 1, len: 4, w: 4 });
+  b.plat({ gap: 3, dy: -2, len: 5, w: 5, motion: { offset: [5, 0, 0], period: 5, mode: 'sine' } });
   b.plat({ gap: 3, dy: -1, len: 14, w: 10 });
   b.finish(b.x, b.y, b.z + 6, 6);
   return b.build({
@@ -97,7 +112,7 @@ function trainingGrounds(): LevelDef {
     tagline: 'Learn to move.',
     description: 'A calibration course. Learn to run, jump, double jump, sprint and slide.',
     theme: T.training,
-    stars: [32, 55],
+    stars: [50, 80],
   });
 }
 
@@ -134,6 +149,18 @@ function neonRun(): LevelDef {
   b.plat({ gap: 4, dy: 1, len: 6, w: 4 });
   b.shard(b.x, b.y + 2.8, b.z - 2.5);
   b.plat({ gap: 5, len: 6, w: 4 });
+  // skyline sprint
+  b.plat({ gap: 4, len: 8, w: 5 });
+  b.checkpointHere(4);
+  b.boostPad(b.x, b.y, b.z + 3, 19);
+  b.plat({ gap: 9, dy: -1, len: 6, w: 4 });
+  b.plat({ gap: 4, dx: 4, len: 5, w: 3 });
+  b.plat({ gap: 4, dx: -8, len: 5, w: 3 });
+  b.plat({ gap: 4, dx: 4, len: 8, w: 4 });
+  b.tunnel(14, 3.2, 1.15, { gap: 2 });
+  b.plat({ len: 5, w: 4 });
+  b.plat({ gap: 4, len: 5, w: 4, motion: { offset: [0, 2.5, 0], period: 4, mode: 'sine' } });
+  b.plat({ gap: 5, dy: 1, len: 6, w: 4 });
   b.plat({ gap: 5, dy: -1, len: 14, w: 10 });
   b.finish(b.x, b.y, b.z + 6, 6);
   return b.build({
@@ -142,7 +169,7 @@ function neonRun(): LevelDef {
     tagline: 'Never stop moving.',
     description: 'Sprint across a magenta skyline. Long jumps, boost pads and a slide tunnel.',
     theme: T.run,
-    stars: [40, 62],
+    stars: [58, 88],
   });
 }
 
@@ -173,7 +200,14 @@ function theGap(): LevelDef {
   b.box(b.x, b.y - 6, b.z - 6, 5, 5);
   b.shard(b.x, b.y - 4.8, b.z - 7);
   b.jumpPad(b.x, b.y - 6, b.z - 5, 19);
-  b.plat({ gap: 4, dx: -10, len: 16, w: 5 });
+  // the long fall line
+  b.plat({ gap: 5, dx: -10, len: 6, w: 5 });
+  b.checkpointHere(3);
+  b.plat({ gap: 8.5, dy: 1, len: 4, w: 4 });
+  b.plat({ gap: 9, len: 4, w: 4, blink: { on: 2.6, off: 1.2 } });
+  b.plat({ gap: 7, dy: -2, len: 4, w: 4, motion: { offset: [6, 0, 0], period: 5, mode: 'sine' } });
+  b.plat({ gap: 10, dy: -1, len: 6, w: 5 });
+  b.plat({ gap: 4, len: 16, w: 5 });
   b.boostPad(b.x, b.y, b.z + 4, 20);
   b.plat({ gap: 11.5, dy: -1, len: 14, w: 10 });
   b.finish(b.x, b.y, b.z + 6, 6);
@@ -183,7 +217,7 @@ function theGap(): LevelDef {
     tagline: 'Mind the void.',
     description: 'Huge chasms that demand perfectly timed double jumps.',
     theme: T.gap,
-    stars: [38, 60],
+    stars: [55, 85],
   });
 }
 
@@ -236,7 +270,19 @@ function laserGrid(): LevelDef {
   b.shard(0, t2 + 0.5, z2 - 25);
   b.beamX(z2 - 25, 1.25, 6);
   b.beamY(0, z2 - 30, 4, { base: t2, motion: { offset: [2.4, 0, 0], period: 1.6, mode: 'sine' } });
-  b.plat({ gap: 0, len: 12, w: 10 });
+  // laser hop gauntlet
+  b.plat({ gap: 0, len: 8, w: 6 });
+  b.checkpointHere(4);
+  for (let i = 0; i < 4; i++) {
+    const px = b.x;
+    const nz = b.z;
+    b.plat({ gap: 4.5, dx: i % 2 ? 2.5 : -2.5, len: 5, w: 4 });
+    b.laser([(px + b.x) / 2, b.y + 1.2, nz - 2.25], [6.5, 0.12, 0.12], { motion: { offset: [0, 2.2, 0], period: 2.2, phase: i * 0.25 } });
+  }
+  const arena2 = b.plat({ gap: 3, dx: -b.x, len: 12, w: 12 });
+  b.box(arena2.center[0], b.y + 2.4, arena2.center[2], 1.2, 1.2, 2.4, { style: 'pillar' });
+  b.sweeper([arena2.center[0], b.y + 0.55, arena2.center[2]], 6.4, 1.5, 2);
+  b.plat({ gap: 3, len: 12, w: 10 });
   b.finish(b.x, b.y, b.z + 6, 6);
   return b.build({
     index: 3,
@@ -244,7 +290,7 @@ function laserGrid(): LevelDef {
     tagline: 'Read the pattern.',
     description: 'Sweeping beams, blinking gates and rotating laser arms.',
     theme: T.laser,
-    stars: [45, 70],
+    stars: [62, 95],
   });
 }
 
@@ -303,8 +349,20 @@ function verticalRush(): LevelDef {
     y += 4.4;
     b.platAt(TX + Math.cos(ang) * R, y, TZ + Math.sin(ang) * R, 5, 5);
   }
-  b.box(TX + Math.cos(ang + 0.6) * (R + 2.5), y + 2.2, TZ + Math.sin(ang + 0.6) * (R + 2.5), 2.5, 2.5);
-  b.shard(TX + Math.cos(ang + 0.6) * (R + 2.5), y + 3.3, TZ + Math.sin(ang + 0.6) * (R + 2.5));
+  b.box(TX + Math.cos(ang - 0.6) * (R + 2.5), y + 2.2, TZ + Math.sin(ang - 0.6) * (R + 2.5), 2.5, 2.5);
+  b.shard(TX + Math.cos(ang - 0.6) * (R + 2.5), y + 3.3, TZ + Math.sin(ang - 0.6) * (R + 2.5));
+  // bobbing ring
+  for (let i = 0; i < 6; i++) {
+    ang += 0.85;
+    y += 1.5;
+    b.platAt(TX + Math.cos(ang) * R, y, TZ + Math.sin(ang) * R, 4, 4, {
+      motion: { offset: [0, 1, 0], period: 3.2, mode: 'sine', phase: i * 0.2 },
+    });
+  }
+  ang += 0.85;
+  y += 1;
+  b.platAt(TX + Math.cos(ang) * R, y, TZ + Math.sin(ang) * R, 5, 5);
+  b.checkpoint(b.x, y, b.z + 2.5);
   // final hop onto the spire roof (top at 50)
   ang += 0.8;
   y += 2;
@@ -321,7 +379,7 @@ function verticalRush(): LevelDef {
     theme: T.vertical,
     spawn: [0, 0, -3],
     killY: -16,
-    stars: [55, 85],
+    stars: [70, 105],
   });
 }
 
@@ -376,6 +434,19 @@ function speedCircuit(): LevelDef {
   b.checkpointHere(14);
   b.boostPad(b.x, b.y, b.z + 4, 22);
   b.plat({ gap: 12, len: 6, w: 6 });
+  // crusher run
+  const mw2 = b.plat({ gap: 6, dy: -1, len: 28, w: 10 });
+  b.checkpoint(mw2.center[0], b.y, mw2.center[2] + 12);
+  for (let i = 0; i < 3; i++) {
+    b.box(mw2.center[0], b.y + 3, mw2.center[2] + 6 - i * 8, 3.2, 1.6, 3, {
+      style: 'wall',
+      motion: { offset: [4.2, 0, 0], period: 2.2 + i * 0.3, mode: 'sine', phase: 0.15 + i * 0.3 },
+    });
+  }
+  b.boostPad(b.x, b.y, b.z + 3, 21);
+  b.plat({ gap: 11, dy: -1, len: 14, w: 6 });
+  b.plat({ gap: 7, len: 5, w: 4, motion: { offset: [5, 0, 0], period: 3.5, mode: 'sine' } });
+  b.plat({ gap: 7, dy: 1, len: 5, w: 4 });
   b.plat({ gap: 6, dy: -1, len: 14, w: 10 });
   b.finish(b.x, b.y, b.z + 6, 6);
   return b.build({
@@ -384,7 +455,7 @@ function speedCircuit(): LevelDef {
     tagline: 'Faster. Always faster.',
     description: 'Boost pads, timed doors, sliding walls and huge momentum jumps.',
     theme: T.speed,
-    stars: [40, 62],
+    stars: [55, 85],
   });
 }
 
@@ -415,6 +486,12 @@ function theCollapse(): LevelDef {
   b.plat({ gap: 10, len: 4, w: 4, collapse: true });
   b.shard(b.x + 4, b.y + 1.5, b.z + 2);
   b.plat({ gap: 3, dy: 1, len: 4, w: 4, collapse: true });
+  // the descent
+  b.plat({ gap: 3, dy: -1, len: 8, w: 6 });
+  b.checkpointHere(4);
+  for (let i = 0; i < 6; i++) b.plat({ gap: 3, dy: -0.6, dx: i % 2 ? 3 : -3, len: 4, w: 4, collapse: true });
+  b.plat({ gap: 3, len: 6, w: 5 });
+  for (let i = 0; i < 4; i++) b.plat({ gap: 3.5, dx: i % 2 ? 2 : -2, len: 4, w: 4, blink: { on: 2, off: 1.3, phase: -i * 0.27 } });
   b.plat({ gap: 3, dy: -2, len: 14, w: 10 });
   b.finish(b.x, b.y, b.z + 6, 6);
   return b.build({
@@ -423,7 +500,7 @@ function theCollapse(): LevelDef {
     tagline: 'Everything falls.',
     description: 'Platforms crumble beneath you and phase in and out of existence.',
     theme: T.collapse,
-    stars: [36, 58],
+    stars: [52, 80],
   });
 }
 
@@ -475,7 +552,17 @@ function gravityShift(): LevelDef {
   b.shard(b.x + 7, b.y - 1.1, b.z + 4);
   b.gravity([b.x, base + CEIL / 2, b.z - 1.5], [6, CEIL, 3], 'down');
   b.set(b.x, base, b.z);
-  b.plat({ gap: 0, len: 14, w: 10 });
+  b.plat({ gap: 0, len: 8, w: 8 });
+  b.checkpointHere(4);
+  // second low-gravity drift
+  const lg2 = b.z;
+  b.plat({ gap: 12, dy: 2, len: 5, w: 5, motion: { offset: [6, 0, 0], period: 6, mode: 'sine' } });
+  b.plat({ gap: 13, dy: 1, len: 5, w: 5 });
+  b.plat({ gap: 12, dy: -2, len: 5, w: 5, blink: { on: 3, off: 1.2 } });
+  b.plat({ gap: 10, len: 6, w: 6 });
+  const lg2End = b.z + 6;
+  b.gravity([0, base + 4, (lg2 + lg2End) / 2], [26, 26, lg2 - lg2End], 'low');
+  b.plat({ gap: 2, len: 14, w: 10 });
   b.finish(b.x, b.y, b.z + 6, 6);
   return b.build({
     index: 7,
@@ -485,7 +572,7 @@ function gravityShift(): LevelDef {
     theme: T.gravity,
     killY: -14,
     killYTop: 40,
-    stars: [42, 66],
+    stars: [58, 90],
   });
 }
 
@@ -503,6 +590,12 @@ export const MAZE = [
   '#M#...#S..#.#',
   '#.###.#####.#',
   '#.....H.....#',
+  '#.#.###.#.#.#',
+  '#.#...L.#.#.#',
+  '#.###.#.#.#.#',
+  '#...D.#...M.#',
+  '###.#####.#.#',
+  '#.....B.....#',
   '######P######',
 ];
 
@@ -606,7 +699,7 @@ function cyberMaze(): LevelDef {
     tagline: 'Every path is a choice.',
     description: 'A neon labyrinth of doors, lasers and dead ends. Shards hide off the main path.',
     theme: T.maze,
-    stars: [50, 85],
+    stars: [70, 110],
   });
 }
 
@@ -678,7 +771,17 @@ function finalProtocol(): LevelDef {
   b.plat({ gap: 4.5, dy: 1, len: 4, w: 4, collapse: true });
   b.plat({ gap: 8, dy: 1, len: 4, w: 4, blink: { on: 2.2, off: 1.2 } });
   b.laser([b.x, b.y + 1.3, b.z - 4], [4, 0.12, 0.12], { blink: { on: 1, off: 1 } });
-  b.plat({ gap: 9, dy: -2, len: 16, w: 12 });
+  // VII. last ascent
+  b.plat({ gap: 9, dy: -2, len: 8, w: 6 });
+  b.checkpointHere(4);
+  b.jumpPad(b.x, b.y, b.z + 2.5, 17);
+  b.plat({ gap: 2.5, dy: 4.4, len: 5, w: 5, collapse: true });
+  b.plat({ gap: 5, dy: 0.5, len: 4, w: 4, blink: { on: 2, off: 1.2 } });
+  b.plat({ gap: 5, len: 4, w: 4, motion: { offset: [0, 2.5, 0], period: 3.5, mode: 'sine' } });
+  const lz = b.z;
+  b.plat({ gap: 5, len: 10, w: 5 });
+  b.laser([b.x, b.y + 1.2, lz - 2.5], [5, 0.12, 0.12], { motion: { offset: [0, 2.2, 0], period: 2 } });
+  b.plat({ gap: 7, dy: -1, len: 16, w: 12 });
   b.finish(b.x, b.y, b.z + 6, 7);
   return b.build({
     index: 9,
@@ -687,7 +790,7 @@ function finalProtocol(): LevelDef {
     description: 'The ultimate test combining every mechanic in the system.',
     theme: T.final,
     killYTop: 60,
-    stars: [75, 115],
+    stars: [95, 140],
   });
 }
 

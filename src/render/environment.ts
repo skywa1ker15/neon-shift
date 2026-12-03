@@ -21,6 +21,9 @@ export class Environment {
   private traffic!: THREE.InstancedMesh;
   private trafficData: { a: THREE.Vector3; b: THREE.Vector3; t: number; speed: number }[] = [];
   private tmp = new THREE.Object3D();
+  private beams: { m: THREE.Mesh; base: number; speed: number; amp: number }[] = [];
+  private rings: { m: THREE.Mesh; sx: number; sy: number }[] = [];
+  private time = 0;
 
   constructor(theme: Theme, bounds: Bounds, q: EnvQuality, killY: number) {
     const center = bounds.min.clone().add(bounds.max).multiplyScalar(0.5);
@@ -32,6 +35,76 @@ export class Environment {
     this.group.add(this.dust);
     this.traffic = this.makeTraffic(theme, center, extent, q.traffic, bounds);
     this.group.add(this.traffic);
+    this.makeBeams(theme, center, extent, bounds, Math.max(4, Math.round(q.traffic / 4)));
+    this.makeRings(theme, center, extent, bounds);
+  }
+
+  /** Sweeping searchlight cones rising from the city. */
+  private makeBeams(t: Theme, center: THREE.Vector3, extent: number, b: Bounds, count: number) {
+    const geo = new THREE.CylinderGeometry(9, 0.6, 320, 20, 1, true);
+    geo.translate(0, 160, 0);
+    const rng = mulberry(31);
+    for (let i = 0; i < count; i++) {
+      const col = new THREE.Color(i % 2 ? t.primary : t.secondary);
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uColor: { value: col }, uTime: shared.uTime },
+        vertexShader: /* glsl */ `
+          varying float vH; varying vec3 vN; varying vec3 vV;
+          void main() {
+            vH = position.y / 320.0;
+            vec4 w = modelMatrix * vec4(position, 1.0);
+            vN = normalize(mat3(modelMatrix) * normal);
+            vV = normalize(cameraPosition - w.xyz);
+            gl_Position = projectionMatrix * viewMatrix * w;
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor; uniform float uTime;
+          varying float vH; varying vec3 vN; varying vec3 vV;
+          void main() {
+            float rim = pow(1.0 - abs(dot(vN, vV)), 1.5);
+            float fade = (1.0 - vH) * smoothstep(0.0, 0.04, vH);
+            float flick = 0.85 + 0.15 * sin(uTime * 3.0 + vH * 20.0);
+            float a = (0.05 + 0.25 * (1.0 - rim)) * fade * flick;
+            gl_FragColor = vec4(uColor * a * 1.4, a);
+          }`,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      const a = rng() * Math.PI * 2;
+      const r = extent + 60 + rng() * 120;
+      m.position.set(center.x + Math.cos(a) * r, b.min.y - 30, center.z + Math.sin(a) * r);
+      m.rotation.y = a;
+      m.frustumCulled = false;
+      m.renderOrder = -1;
+      this.group.add(m);
+      this.beams.push({ m, base: rng() * Math.PI * 2, speed: 0.15 + rng() * 0.25, amp: 0.25 + rng() * 0.3 });
+    }
+  }
+
+  /** Giant slowly rotating holo rings floating far beyond the course. */
+  private makeRings(t: Theme, center: THREE.Vector3, extent: number, b: Bounds) {
+    const rng = mulberry(57);
+    const cols = [t.primary, t.secondary, t.city];
+    for (let i = 0; i < 3; i++) {
+      const R = 40 + i * 22;
+      const geo = new THREE.TorusGeometry(R, 0.5 + i * 0.2, 6, 96);
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(cols[i]).multiplyScalar(2.2), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      const m = new THREE.Mesh(geo, mat);
+      const a = rng() * Math.PI * 2;
+      const r = extent + 140 + i * 60;
+      m.position.set(center.x + Math.cos(a) * r, b.max.y + 30 + rng() * 40, center.z + Math.sin(a) * r);
+      m.lookAt(center);
+      m.frustumCulled = false;
+      this.group.add(m);
+      // inner segmented ring
+      const seg = new THREE.Mesh(new THREE.TorusGeometry(R * 0.82, 0.25, 4, 48, Math.PI * 1.4), mat.clone());
+      m.add(seg);
+      this.rings.push({ m: seg, sx: 0.2 + rng() * 0.2, sy: 0 });
+      this.rings.push({ m, sx: 0, sy: 0.03 + rng() * 0.04 });
+    }
   }
 
   private makeSky(t: Theme, center: THREE.Vector3) {
@@ -279,6 +352,14 @@ export class Environment {
   }
 
   update(dt: number, cam: THREE.Vector3) {
+    this.time += dt;
+    for (const b of this.beams) {
+      b.m.rotation.z = Math.sin(this.time * b.speed + b.base) * b.amp;
+      b.m.rotation.x = Math.cos(this.time * b.speed * 0.7 + b.base) * b.amp * 0.6;
+    }
+    for (const r of this.rings) {
+      r.m.rotation.z += dt * (r.sx + r.sy); // Euler XYZ: z is the local axis
+    }
     (this.dust.material as THREE.ShaderMaterial).uniforms.uCam.value.copy(cam);
     this.dustBase.copy(cam);
     for (let i = 0; i < this.trafficData.length; i++) {
