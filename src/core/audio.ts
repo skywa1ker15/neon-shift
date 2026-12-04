@@ -524,6 +524,11 @@ export class AudioEngine {
         this.tone('sine', 140 + Math.random() * 30, 60, 0.06, 0.07 * p * v, 0, 0);
         break;
       }
+      case 'mantle':
+        this.nz(0.22, 'bandpass', 900, 0.1, 3000);
+        this.tone('sine', 180, 90, 0.12, 0.14, 0.12, 0);
+        this.nz(0.08, 'lowpass', 500, 0.14, undefined, 0.12);
+        break;
       case 'crack':
         this.nz(0.12, 'highpass', 2500, 0.12);
         this.nz(0.35, 'bandpass', 500, 0.1, 150, 0.05);

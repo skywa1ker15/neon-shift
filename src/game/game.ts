@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { createGradePass } from '../render/grade';
+import { Arms } from '../render/arms';
 import { COLORS, PHYS, TRAILS } from '../config';
 import { audio, MENU_THEME } from '../core/audio';
 import { checkAchievements, type AchievementDef } from '../core/achievements';
@@ -47,9 +48,9 @@ export interface UIHooks {
 }
 
 const QUALITY = {
-  low: { pr: 0.8, bloom: false, samples: 0, city: 140, dust: 300, traffic: 12, particles: 500 },
-  medium: { pr: 1, bloom: true, samples: 0, city: 260, dust: 700, traffic: 24, particles: 800 },
-  high: { pr: 1.5, bloom: true, samples: 4, city: 420, dust: 1300, traffic: 40, particles: 1100 },
+  low: { pr: 0.8, bloom: false, samples: 0, city: 140, dust: 300, traffic: 12, particles: 500, props: 14 },
+  medium: { pr: 1, bloom: true, samples: 0, city: 260, dust: 700, traffic: 24, particles: 800, props: 40 },
+  high: { pr: 1.5, bloom: true, samples: 4, city: 420, dust: 1300, traffic: 40, particles: 1100, props: 80 },
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -91,6 +92,15 @@ export class Game {
   private shake = 0;
   private fovCur = 90;
   private tilt = 0;
+  private lean = 0;
+  private armPhase = 0;
+  // camera impulse springs (pitch / roll in radians, fov in degrees)
+  private pk = 0;
+  private pkv = 0;
+  private rk = 0;
+  private rkv = 0;
+  private fk = 0;
+  arms = new Arms();
 
   // run state
   run = {
@@ -120,6 +130,7 @@ export class Game {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera = new THREE.PerspectiveCamera(90, 1, 0.05, 3000);
     this.scene.add(this.camera);
+    this.camera.add(this.arms.group);
     this.input = new Input(canvas);
     this.particles = new Particles(QUALITY[save.data.settings.quality].particles);
     this.trail = new Trail(this.particles);
@@ -186,6 +197,7 @@ export class Game {
     this.playerColor.setHex(c.id === 'spectrum' ? 0xffffff : c.hex);
     shared.uPlayerCol.value.copy(this.playerColor).multiplyScalar(0.55);
     (this.menuOrb.material as THREE.MeshBasicMaterial).color.copy(this.playerColor).multiplyScalar(4);
+    this.arms.setColor(this.playerColor);
     document.documentElement.style.setProperty('--accent', c.id === 'spectrum' ? '#ffffff' : c.css);
   }
 
@@ -207,7 +219,7 @@ export class Game {
     this.def = def;
     const t = def.theme;
     this.world = new World(def);
-    this.view = new LevelView(def, this.world);
+    this.view = new LevelView(def, this.world, QUALITY[save.data.settings.quality].props);
     this.scene.add(this.view.group);
     const q = QUALITY[save.data.settings.quality];
     this.env = new Environment(t, this.view.bounds, { city: q.city, dust: q.dust, traffic: q.traffic }, def.killY);
@@ -277,6 +289,7 @@ export class Game {
     audio.setIntensity(1);
     // intro sweep
     this.introT = 0;
+    this.view?.setBuild(0);
     const p = this.player;
     this.introLook.set(p.x - Math.sin(p.yaw) * 10, p.y + 1.5, p.z - Math.cos(p.yaw) * 10);
     this.introFrom.set(p.x + 14, p.y + 16, p.z + 22);
@@ -321,6 +334,7 @@ export class Game {
     save.markDirty();
     this.resetRun();
     this.spawnPlayer();
+    this.view?.setBuild(1);
     this.setState('playing');
   }
 
@@ -448,6 +462,7 @@ export class Game {
     this.world!.update(dt);
     this.introT += dt;
     const k = Math.min(1, this.introT / 2.2);
+    this.view?.setBuild(this.introT / 1.9);
     const e = 1 - Math.pow(1 - k, 3);
     const p = this.player;
     const eyePos = new THREE.Vector3(p.x, p.y + this.eye, p.z);
@@ -459,6 +474,7 @@ export class Game {
     this.camera.updateProjectionMatrix();
     shared.uPlayerPos.value.copy(eyePos);
     if (k >= 1) {
+      this.view?.setBuild(1);
       this.setState('playing');
       this.clock.getDelta();
       if (!this.noLock && !this.input.locked) this.ui.onNeedClick(true);
@@ -605,18 +621,31 @@ export class Game {
         case 'jump':
           st.jumps++;
           audio.play('jump');
+          this.pkv += 0.5;
+          this.fk += 1.5;
+          this.arms.kick('jump');
           break;
         case 'doublejump':
           st.doubleJumps++;
           audio.play('doublejump');
+          this.pkv += 0.7;
+          this.rkv += (Math.random() < 0.5 ? -1 : 1) * 0.9;
+          this.fk += 5;
+          this.arms.kick('doublejump');
           this.particles.ring(p.x, p.y, p.z, this.playerColor, 20, 4);
           break;
         case 'land':
           audio.play('land', Math.min(1, p.lastLandSpeed / 14));
+          this.pkv -= Math.min(1, p.lastLandSpeed * 0.05);
+          this.arms.kick('land', Math.min(1.4, p.lastLandSpeed / 12));
+          this.view?.landOn(p.ground, Math.min(1.5, p.lastLandSpeed / 10));
           this.dipVel -= Math.min(2.4, p.lastLandSpeed * 0.12);
           break;
         case 'hardland':
           audio.play('hardland');
+          this.pkv -= 1.5;
+          this.arms.kick('hardland');
+          this.view?.landOn(p.ground, 2);
           this.dipVel -= 3.2;
           if (save.data.settings.screenShake) this.shake = Math.max(this.shake, 0.25);
           for (let k = 0; k < 14; k++) this.particles.emit(p.x + (Math.random() - 0.5), p.y + 0.05 * p.gDir, p.z + (Math.random() - 0.5), (Math.random() - 0.5) * 5, p.gDir * Math.random() * 2, (Math.random() - 0.5) * 5, this.playerColor, 0.12, 0.5, 4, 0);
@@ -624,15 +653,24 @@ export class Game {
         case 'slide':
           st.slides++;
           audio.play('slide');
+          this.arms.kick('slide');
+          this.rkv += 0.4;
           break;
         case 'jumppad':
           st.padsUsed++;
           audio.play('jumppad');
+          this.pkv += 1.1;
+          this.fk += 10;
+          this.arms.kick('pad');
+          this.view?.kickPad(p.x, p.z);
           this.particles.burst(p.x, p.y, p.z, new THREE.Color(this.def!.theme.secondary), 30, 6, 0.2, 0.7, 0);
           break;
         case 'boost':
           st.padsUsed++;
           audio.play('boost');
+          this.fk += 8;
+          this.arms.kick('boost');
+          this.view?.kickPad(p.x, p.z);
           if (save.data.settings.screenShake) this.shake = Math.max(this.shake, 0.12);
           break;
         case 'gravityflip':
@@ -641,6 +679,13 @@ export class Game {
           break;
         case 'bonk':
           audio.play('bonk');
+          this.pkv -= 0.6;
+          break;
+        case 'mantle':
+          audio.play('mantle');
+          this.pkv += 0.9;
+          this.dipVel -= 1.5;
+          this.arms.kick('mantle');
           break;
       }
     }
@@ -696,17 +741,36 @@ export class Game {
     // land dip spring
     this.dipVel += (-this.dip * 120 - this.dipVel * 14) * dt;
     this.dip += this.dipVel * dt;
-    // bob
+    // impulse springs (jump / land / pad kicks)
+    this.pkv += (-this.pk * 150 - this.pkv * 12) * dt;
+    this.pk += this.pkv * dt;
+    this.rkv += (-this.rk * 130 - this.rkv * 11) * dt;
+    this.rk += this.rkv * dt;
+    this.fk *= Math.exp(-dt * 4.5);
+    // step / ledge visual smoothing (physics snaps instantly, the eye glides)
+    p.stepVis *= Math.exp(-dt * 11);
+    if (Math.abs(p.stepVis) < 1e-3) p.stepVis = 0;
+    // run cycle bob: figure-eight, stronger when sprinting
     let bobY = 0;
     let bobX = 0;
-    if (s.headBob && p.grounded && !p.sliding && p.speed > 1) {
-      this.bobPhase += dt * p.speed * 1.25;
-      const amt = Math.min(1, p.speed / 9);
-      bobY = Math.abs(Math.sin(this.bobPhase)) * 0.06 * amt - 0.03 * amt;
-      bobX = Math.cos(this.bobPhase) * 0.035 * amt;
+    let bobRoll = 0;
+    let bobPitch = 0;
+    const running = p.grounded && !p.sliding && p.speed > 1;
+    if (running) this.bobPhase += dt * p.speed * 1.25;
+    if (s.headBob && running) {
+      const amt = Math.min(1, p.speed / 9) * (p.speed > 9.5 ? 1.25 : 1);
+      bobY = (Math.cos(this.bobPhase * 2) * 0.03 - 0.02) * amt;
+      bobX = Math.sin(this.bobPhase) * 0.035 * amt;
+      bobRoll = Math.sin(this.bobPhase) * 0.006 * amt;
+      bobPitch = Math.cos(this.bobPhase * 2) * 0.004 * amt;
     }
-    const targetTilt = (p.grounded ? -inp.mx * 0.025 : -inp.mx * 0.012) + (p.sliding ? 0.05 : 0);
+    this.armPhase = this.bobPhase;
+    // lean into strafing and into the lateral velocity (camera-space right = world right * gravity sign)
+    const lat = (p.vx * Math.cos(p.yaw) - p.vz * Math.sin(p.yaw)) * p.gDir;
+    const targetTilt = (p.grounded ? -inp.mx * 0.03 : -inp.mx * 0.018) - Math.max(-0.04, Math.min(0.04, lat * 0.0035)) + (p.sliding ? 0.05 : 0);
     this.tilt += (targetTilt - this.tilt) * (1 - Math.exp(-dt * 8));
+    const lean = p.grounded && !p.sliding ? Math.min(0.02, Math.max(0, (p.speed - 8) * 0.006)) : 0;
+    this.lean += (lean - this.lean) * (1 - Math.exp(-dt * 5));
     this.shake = Math.max(0, this.shake - dt * 1.5);
     const sh = this.shake * this.shake;
     const g = p.gDir;
@@ -714,16 +778,28 @@ export class Game {
     const sx = Math.sin(p.yaw);
     this.camera.position.set(
       p.x + cx * bobX * g + (Math.random() - 0.5) * sh,
-      p.y + g * (this.eye + bobY + this.dip) + (Math.random() - 0.5) * sh,
+      p.y + g * (this.eye + bobY + this.dip + p.stepVis) + (Math.random() - 0.5) * sh,
       p.z - sx * bobX * g + (Math.random() - 0.5) * sh,
     );
     this.camera.up.set(0, 1, 0);
-    this.camera.rotation.set(this.pitch, p.yaw, this.roll + this.tilt, 'YXZ');
-    const fovT = s.fov + Math.max(0, Math.min(16, (p.speed - 9) * 1.1)) + (p.sliding ? 4 : 0);
+    this.camera.rotation.set(this.pitch + (this.pk + bobPitch - this.lean) * g, p.yaw, this.roll + this.tilt + this.rk + bobRoll, 'YXZ');
+    const fall = p.grounded ? 0 : Math.max(0, Math.min(8, (-p.vy * g - 12) * 0.4));
+    const fovT = s.fov + Math.max(0, Math.min(16, (p.speed - 9) * 1.1)) + (p.sliding ? 4 : 0) + this.fk + fall;
     this.fovCur += (fovT - this.fovCur) * (1 - Math.exp(-dt * 5));
     this.camera.fov = this.fovCur;
     this.camera.updateProjectionMatrix();
     shared.uPlayerPos.value.set(p.x, p.y + g * 1.2, p.z);
+    // first-person arms
+    this.arms.group.visible = s.showArms && (this.state === 'playing' || this.state === 'paused');
+    this.arms.update(dt, {
+      speed: p.speed,
+      vUp: p.vy * g,
+      grounded: p.grounded,
+      sliding: p.sliding,
+      sprint: inp.sprint,
+      phase: this.armPhase,
+      strafe: inp.mx,
+    });
   }
 
   private die() {

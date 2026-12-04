@@ -430,6 +430,7 @@ export class UI implements UIHooks {
       ${slider('fov', 'Field of View', 70, 110, 1, (v) => `${v}°`)}
       ${toggle('invertY', 'Invert Mouse Y')}
       ${toggle('headBob', 'Head Bob')}
+      ${toggle('showArms', 'First-Person Arms')}
       ${toggle('screenShake', 'Screen Shake')}
       ${toggle('showFps', 'Show FPS')}
       <div class="set-h">GRAPHICS</div>

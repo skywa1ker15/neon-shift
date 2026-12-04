@@ -26,6 +26,7 @@ export interface Settings {
   quality: 'low' | 'medium' | 'high';
   showFps: boolean;
   headBob: boolean;
+  showArms: boolean;
   screenShake: boolean;
 }
 
@@ -77,6 +78,7 @@ export const defaultSettings = (): Settings => ({
   quality: 'high',
   showFps: false,
   headBob: true,
+  showArms: true,
   screenShake: true,
 });
 
@@ -146,6 +148,7 @@ function sanitize(raw: unknown): SaveData {
     t.invertY = !!s.invertY;
     t.showFps = !!s.showFps;
     t.headBob = s.headBob !== false;
+    t.showArms = s.showArms !== false;
     t.screenShake = s.screenShake !== false;
     if (s.quality === 'low' || s.quality === 'medium' || s.quality === 'high') t.quality = s.quality;
   }

@@ -4,7 +4,7 @@ A first-person neon parkour game that runs in the browser. It is built with Thre
 
 ## Features
 - **10 handcrafted levels:** Training Grounds, Neon Run, The Gap, Laser Grid, Vertical Rush, Speed Circuit, The Collapse, Gravity Shift, Cyber Maze, Final Protocol
-- **Movement:** momentum-based, with sprint, jump, double jump, slide/crouch, coyote time, jump buffering, jump and boost pads, and gravity flips
+- **Movement:** momentum-based, with sprint, jump, double jump, slide/crouch, coyote time, jump buffering, mid-air ledge catch (brush a ledge up to ~1 m and you're pulled onto it), jump and boost pads, and gravity flips
 - **Hazards:** lasers, sweepers, moving and blinking platforms, collapsing floors, a kill plane
 - **Progression:**
   - checkpoints and 3 collectible shards per level
@@ -12,7 +12,7 @@ A first-person neon parkour game that runs in the browser. It is built with Thre
   - level unlocks and 18 achievements
   - unlockable trails and colours
   - stats: deaths, playtime, completion %
-- **Visuals:** neon shader surfaces, bloom, fog, particles, dynamic lights, synthwave sky and city, sweeping searchlights, giant holo rings, and a post grade (vignette, speed-driven chromatic aberration and streaks, scanlines, grain, death flash)
+- **Visuals:** neon shader surfaces, bloom, fog, particles, dynamic lights, synthwave sky and city, sweeping searchlights, giant holo rings, and first-person neon gauntlet arms with a procedural pose machine (run cycle, sprint, jump, fall, slide, land, mantle), springy camera (jump/land/pad kicks, strafe lean, figure-eight head bob), platforms that rise out of the void at level start and press down when you land, animated jump pads, shard and finish beacons, gantry arches, support trusses, drifting debris, and a post grade (vignette, speed-driven chromatic aberration and streaks, scanlines, grain, death flash)
 - **Audio:** a procedural synthwave soundtrack themed per level, plus synthesized SFX: footsteps, speed wind, laser hum near hazards, collapse cracks, blink-platform warnings, shard shimmer and a respawn cue. Volume controls included
 - **Quality presets** (Low / Medium / High / Ultra), FOV, sensitivity and invert-Y settings
 
@@ -35,7 +35,7 @@ npm install
 npm run dev        # dev server
 npm run build      # typecheck + production build to dist/
 npm run preview    # serve dist/
-npm run validate   # checks every level jump and jump-pad launch against the real player physics
+npm run validate   # checks every level jump, jump-pad launch and the ledge catch against the real player physics
 ```
 
 The end-to-end test needs a running preview server on port 4173:

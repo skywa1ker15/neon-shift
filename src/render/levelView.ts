@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { World, SolidState, LaserState } from '../game/world';
 import type { LevelDef, SolidEnt, Theme } from '../levels/types';
 import { fieldMaterial, glowMaterial, hex, shared, surfaceMaterial, textTexture } from './materials';
+import { Scenery, sceneryShape } from './scenery';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
@@ -10,6 +11,18 @@ interface SolidView {
   mesh: THREE.Mesh;
   mat: THREE.ShaderMaterial;
   own: boolean;
+  baseY: number;
+  delay: number;
+  dip: number;
+  dipV: number;
+}
+
+/** A decorative mesh that follows the level build-in animation. */
+interface Extra {
+  mesh: THREE.Mesh;
+  baseY: number;
+  ref: [number, number, number];
+  delay: number;
 }
 
 /** Turns a level's World into Three.js objects and keeps them in sync. */
@@ -21,12 +34,20 @@ export class LevelView {
   private shardMeshes = new Map<number, THREE.Group>();
   private checkpointMeshes = new Map<number, { band: THREE.Mesh; ring: THREE.Mesh; mat: THREE.MeshBasicMaterial; ringMat: THREE.MeshBasicMaterial }>();
   private pads: THREE.Mesh[] = [];
+  private padKick = new Map<THREE.Mesh, number>();
+  private padRings: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; base: number; phase: number }[] = [];
+  private finishRings: THREE.Mesh[] = [];
+  private extras: Extra[] = [];
+  private scenery: Scenery | null = null;
+  /** level build-in progress 0..1 (1 = fully built) */
+  private buildT = 1;
+  private lastBuild = 1;
   private disposables: { dispose(): void }[] = [];
   private lightTargets: THREE.Vector3[] = [];
   readonly bounds = { min: new THREE.Vector3(Infinity, Infinity, Infinity), max: new THREE.Vector3(-Infinity, -Infinity, -Infinity) };
   routePoints: THREE.Vector3[] = [];
 
-  constructor(public def: LevelDef, public world: World) {
+  constructor(public def: LevelDef, public world: World, props = 40) {
     const t = def.theme;
     const mats = this.makeMaterials(t);
     const worldSolids = new Map<number, SolidState>();
@@ -91,6 +112,15 @@ export class LevelView {
             cone.position.set(e.center[0], e.center[1] + 1.5, e.center[2]);
             this.disposables.push(cone.geometry, cone.material as THREE.Material);
             this.group.add(cone);
+            for (let i = 0; i < 3; i++) {
+              const rm = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.6), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+              const ring = new THREE.Mesh(new THREE.RingGeometry(e.size[0] * 0.42, e.size[0] * 0.5, 40), rm);
+              ring.rotation.x = -Math.PI / 2;
+              ring.position.set(e.center[0], e.center[1], e.center[2]);
+              this.disposables.push(rm, ring.geometry);
+              this.group.add(ring);
+              this.padRings.push({ mesh: ring, mat: rm, base: e.center[1], phase: i / 3 });
+            }
           }
           break;
         }
@@ -146,7 +176,10 @@ export class LevelView {
           const shell = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd23f).multiplyScalar(1.4), wireframe: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
           const halo = new THREE.Mesh(new THREE.RingGeometry(0.85, 0.95, 32), glowMaterial(0xffb020, 2, 0.6));
           this.disposables.push(core.geometry, core.material as THREE.Material, shell.geometry, shell.material as THREE.Material, halo.geometry, halo.material as THREE.Material);
-          g.add(core, shell, halo);
+          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 9, 8, 1, true), glowMaterial(0xffd23f, 1.6, 0.16));
+          beam.position.y = 4.5;
+          this.disposables.push(beam.geometry, beam.material as THREE.Material);
+          g.add(core, shell, halo, beam);
           g.userData.phase = e.index * 1.7;
           this.group.add(g);
           this.shardMeshes.set(e.index, g);
@@ -179,6 +212,20 @@ export class LevelView {
           sign.position.y = H + 1.2;
           this.disposables.push(tex, sm, sign.geometry);
           g.add(sign);
+          const beamMat = fieldMaterial(t.primary, 1, 0.55);
+          const beam = new THREE.Mesh(new THREE.CylinderGeometry(e.width * 0.38, e.width * 0.38, 220, 20, 1, true), beamMat);
+          beam.position.y = 110;
+          this.disposables.push(beam.geometry, beamMat);
+          g.add(beam);
+          for (let i = 0; i < 2; i++) {
+            const rm = glowMaterial(i ? t.secondary : t.primary, 2.6, 0.7);
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(e.width * (0.62 + i * 0.16), 0.07, 6, 64), rm);
+            ring.position.y = H + 3.2 + i * 1.1;
+            ring.rotation.x = Math.PI / 2;
+            this.disposables.push(rm, ring.geometry);
+            g.add(ring);
+            this.finishRings.push(ring);
+          }
           this.group.add(g);
           this.lightTargets.push(new THREE.Vector3(e.pos[0], e.pos[1] + 2, e.pos[2]));
           break;
@@ -240,6 +287,15 @@ export class LevelView {
       this.bounds.min.set(-50, -10, -100);
       this.bounds.max.set(50, 10, 0);
     }
+    // build-in animation delays (by distance from the spawn point)
+    const sp = new THREE.Vector3(...def.spawn);
+    let maxD = 1;
+    for (const v of this.solids) maxD = Math.max(maxD, sp.distanceTo(new THREE.Vector3(...v.s.ent.center)));
+    for (const x of this.extras) maxD = Math.max(maxD, sp.distanceTo(new THREE.Vector3(...x.ref)));
+    for (const v of this.solids) v.delay = Math.min(1, sp.distanceTo(new THREE.Vector3(...v.s.ent.center)) / maxD);
+    for (const x of this.extras) x.delay = Math.min(1, sp.distanceTo(new THREE.Vector3(...x.ref)) / maxD);
+    this.scenery = new Scenery(def, this.bounds, props, sceneryShape(def.index));
+    this.group.add(this.scenery.group);
     this.sync(0, -1);
   }
 
@@ -281,7 +337,7 @@ export class LevelView {
     mesh.position.set(...e.center);
     mesh.scale.set(...e.size);
     this.group.add(mesh);
-    if (s) this.solids.push({ s, mesh, mat, own });
+    if (s) this.solids.push({ s, mesh, mat, own, baseY: e.center[1], delay: 0, dip: 0, dipV: 0 });
     // decorative under-pillar for big static route platforms
     if (!e.motion && !e.blink && !e.collapse && e.style === 'platform' && !e.flip && e.size[0] * e.size[2] > 30 && e.route !== undefined && e.route % 2 === 0) {
       const p = new THREE.Mesh(unitBox, mats.pillar);
@@ -289,29 +345,77 @@ export class LevelView {
       p.scale.set(Math.min(2, e.size[0] * 0.3), depth, Math.min(2, e.size[2] * 0.3));
       p.position.set(e.center[0], e.center[1] - e.size[1] / 2 - depth / 2, e.center[2]);
       this.group.add(p);
+      this.extras.push({ mesh: p, baseY: p.position.y, ref: [...e.center], delay: 0 });
     }
     if (e.flip && !e.motion && e.size[0] * e.size[2] > 30) {
       const p = new THREE.Mesh(unitBox, mats.pillar);
       p.scale.set(1.2, 30, 1.2);
       p.position.set(e.center[0], e.center[1] + e.size[1] / 2 + 15, e.center[2]);
       this.group.add(p);
+      this.extras.push({ mesh: p, baseY: p.position.y, ref: [...e.center], delay: 0 });
     }
   }
 
   /** Update visuals from simulation state. */
   sync(dt: number, activeCheckpoint: number) {
     const time = shared.uTime.value;
+    const building = this.buildT < 1 || this.lastBuild < 1;
     for (const v of this.solids) {
       const s = v.s;
+      // landing "press" spring
+      if (v.dip !== 0 || v.dipV !== 0) {
+        v.dipV += (-v.dip * 260 - v.dipV * 16) * dt;
+        v.dip += v.dipV * dt;
+        if (Math.abs(v.dip) < 1e-4 && Math.abs(v.dipV) < 1e-3) v.dip = v.dipV = 0;
+      }
+      let off = v.dip;
+      let shown = true;
+      if (building) {
+        const local = this.buildLocal(v.delay);
+        off += -(1 - local) * 18;
+        shown = local > 0.001;
+      }
       if (s.dynamic) {
-        v.mesh.position.set(s.cx, s.cy, s.cz);
-        v.mesh.visible = s.alpha > 0.01;
+        v.mesh.position.set(s.cx, s.cy + off, s.cz);
+        v.mesh.visible = s.alpha > 0.01 && shown;
         if (v.own) {
           v.mat.uniforms.uAlpha.value = 0.25 + 0.75 * s.alpha;
           if (!s.active) v.mat.uniforms.uAlpha.value = s.alpha * 0.5;
           v.mat.uniforms.uWarn.value = s.warn;
         }
+      } else if (off !== 0 || building) {
+        v.mesh.position.y = v.baseY + off;
+        v.mesh.visible = shown;
+      } else if (v.mesh.position.y !== v.baseY) v.mesh.position.y = v.baseY;
+    }
+    if (building) {
+      for (const x of this.extras) {
+        const local = this.buildLocal(x.delay);
+        x.mesh.position.y = x.baseY - (1 - local) * 18;
+        x.mesh.visible = local > 0.001;
       }
+      this.scenery?.setReveal(this.buildT);
+    }
+    this.lastBuild = this.buildT;
+    this.scenery?.update(dt);
+    for (const r of this.padRings) {
+      const k = (time * 0.8 + r.phase) % 1;
+      r.mesh.position.y = r.base + 0.05 + k * 2.4;
+      r.mesh.scale.setScalar(1.15 - k * 0.5);
+      r.mat.opacity = Math.sin(k * Math.PI) * 0.75;
+    }
+    for (const [m, kick] of this.padKick) {
+      const nk = kick * Math.exp(-dt * 5);
+      m.scale.setScalar(1 + nk * 0.4);
+      if (nk < 0.01) {
+        this.padKick.delete(m);
+        m.scale.setScalar(1);
+      } else this.padKick.set(m, nk);
+    }
+    for (let i = 0; i < this.finishRings.length; i++) {
+      const r = this.finishRings[i];
+      r.rotation.z = time * (i ? -1.1 : 0.8);
+      r.rotation.x = Math.PI / 2 + Math.sin(time * 0.9 + i) * 0.35;
     }
     for (const L of this.lasers) {
       const l = L.l;
@@ -353,6 +457,36 @@ export class LevelView {
     void dt;
   }
 
+  /** 0..1 level build-in progress; platforms rise out of the void from the spawn outwards. */
+  setBuild(k: number) {
+    this.buildT = Math.max(0, Math.min(1, k));
+  }
+
+  private buildLocal(delay: number) {
+    const local = Math.max(0, Math.min(1, (this.buildT - delay * 0.6) / 0.4));
+    return 1 - Math.pow(1 - local, 3);
+  }
+
+  /** Press the platform under the player down a little (visual spring). */
+  landOn(s: SolidState | null, strength: number) {
+    const v = s && this.solids.find((x) => x.s === s);
+    if (v) v.dipV -= 1.2 * strength;
+  }
+
+  /** Punch the pad nearest to a world position. */
+  kickPad(x: number, z: number) {
+    let best: THREE.Mesh | null = null;
+    let bd = 9;
+    for (const p of this.pads) {
+      const d = Math.hypot(p.position.x - x, p.position.z - z);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    if (best) this.padKick.set(best, 1);
+  }
+
   setShardVisible(index: number, v: boolean) {
     const g = this.shardMeshes.get(index);
     if (g) g.visible = v;
@@ -368,6 +502,7 @@ export class LevelView {
   }
 
   dispose() {
+    this.scenery?.dispose();
     for (const d of this.disposables) d.dispose();
   }
 }

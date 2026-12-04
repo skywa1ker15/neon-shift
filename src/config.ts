@@ -25,6 +25,8 @@ export const PHYS = {
   CROUCH_HEIGHT: 0.95,
   EYE_OFFSET: 0.16,
   STEP_UP: 0.36,
+  /** Max ledge height the player is pulled onto when brushing a ledge in mid-air. */
+  LEDGE_CATCH: 0.95,
   LOW_GRAVITY: 0.42,
 };
 

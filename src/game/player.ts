@@ -23,7 +23,8 @@ export type PlayerEvent =
   | 'jumppad'
   | 'boost'
   | 'gravityflip'
-  | 'bonk';
+  | 'bonk'
+  | 'mantle';
 
 export const emptyInput = (): PlayerInput => ({
   mx: 0,
@@ -43,6 +44,8 @@ export class Player {
   vy = 0;
   /** true while rising from a jump pad: ignores the variable-jump cut */
   padLaunch = false;
+  /** Visual-only vertical offset (negative = camera lags below after a step/mantle); decayed by the camera. */
+  stepVis = 0;
   vz = 0;
   yaw = 0;
   gDir: 1 | -1 = 1;
@@ -70,6 +73,7 @@ export class Player {
     this.yaw = yaw;
     this.vx = this.vy = this.vz = 0;
     this.padLaunch = false;
+    this.stepVis = 0;
     this.gDir = gDir;
     this.gScale = 1;
     this.height = PHYS.HEIGHT;
@@ -285,8 +289,10 @@ export class Player {
     // move + collide
     const wasGrounded = this.grounded;
     const fallSpeed = -this.vy * g;
-    this.moveAxis(world, 0, this.vx * dt, wasGrounded);
-    this.moveAxis(world, 2, this.vz * dt, wasGrounded);
+    // grounded: small steps; airborne while falling/near apex and pushing into a ledge: catch it
+    const rise = wasGrounded ? PHYS.STEP_UP : hasWish && this.vy * g <= 3 ? PHYS.LEDGE_CATCH : 0;
+    this.moveAxis(world, 0, this.vx * dt, rise, wasGrounded);
+    this.moveAxis(world, 2, this.vz * dt, rise, wasGrounded);
     const landed = this.moveY(world, this.vy * dt);
 
     if (landed) {
@@ -353,7 +359,7 @@ export class Player {
     }
   }
 
-  private moveAxis(world: World, axis: 0 | 2, d: number, canStep: boolean) {
+  private moveAxis(world: World, axis: 0 | 2, d: number, maxRise: number, wasGrounded: boolean) {
     if (d === 0) return;
     if (axis === 0) this.x += d;
     else this.z += d;
@@ -361,13 +367,19 @@ export class Player {
     for (const s of world.solids) {
       if (!s.active || !overlaps(b, s, 0.0005)) continue;
       // step up small ledges
-      if (canStep) {
+      if (maxRise > 0) {
         const rise = this.gDir === 1 ? s.maxY - this.y : this.y - s.minY;
-        if (rise > 0 && rise <= PHYS.STEP_UP) {
+        if (rise > 0 && rise <= maxRise) {
           const oldY = this.y;
           this.y += this.gDir * (rise + 0.001);
           if (!this.blocked(world, this.height)) {
             this.aabb();
+            this.stepVis -= rise;
+            if (!wasGrounded) {
+              // pulled up onto the ledge: keep momentum and a little lift
+              if (this.vy * this.gDir < 2.5) this.vy = this.gDir * 2.5;
+              if (rise > 0.3) this.events.push('mantle');
+            }
             continue;
           }
           this.y = oldY;
